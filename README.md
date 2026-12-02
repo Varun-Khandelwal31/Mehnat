@@ -47,7 +47,7 @@ The application starts cleanly without any API keys:
 | `TTS_PROVIDER` | `sarvam` \| `openai` \| `none` | `sarvam` |
 | `SARVAM_API_KEY` | Sarvam AI subscription key | placeholder |
 | `SARVAM_STT_MODEL` | Sarvam STT model | `saaras:v4` |
-| `SARVAM_LLM_MODEL` | Sarvam Chat Completions V2 model | `sarvam-105b` |
+| `SARVAM_LLM_MODEL` | Sarvam Chat Completions V2 model | `sarvam-105b-conversations` |
 | `SARVAM_TTS_MODEL` | Sarvam TTS model | `bulbul:v3` |
 | `SARVAM_TTS_SPEAKER` | Sarvam Bulbul voice persona | `ritu` |
 | `OPENAI_API_KEY` | Optional OpenAI fallback key | placeholder |

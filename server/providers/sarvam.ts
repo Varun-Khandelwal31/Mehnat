@@ -112,43 +112,91 @@ export class SarvamExtractionProvider implements ExtractionProvider {
       throw new Error('SARVAM_API_KEY is not configured');
     }
 
-    const model = process.env.SARVAM_LLM_MODEL?.trim() || 'sarvam-105b';
-    const userPayload = JSON.stringify({
-      sessionDateIST: request.sessionDateIST,
-      transcript: request.transcript,
-      activeDraft: request.activeDraft
-        ? {
-            kind: request.activeDraft.kind,
-            contractorName: request.activeDraft.contractorName,
-            workDate:
-              request.activeDraft.kind === 'work_entry'
-                ? request.activeDraft.workDate
-                : request.activeDraft.paymentDate,
-            quantity:
-              request.activeDraft.kind === 'work_entry'
-                ? request.activeDraft.quantity
-                : undefined,
-            rateRupees:
-              request.activeDraft.kind === 'work_entry' &&
-              request.activeDraft.ratePaise !== null
-                ? request.activeDraft.ratePaise / 100
-                : undefined,
-            rateUnit:
-              request.activeDraft.kind === 'work_entry'
-                ? request.activeDraft.rateUnit
-                : undefined,
-            receivedRupees:
-              request.activeDraft.kind === 'work_entry'
-                ? request.activeDraft.initialPaidPaise / 100
-                : (request.activeDraft.amountPaise ?? 0) / 100,
-          }
-        : null,
-      knownContractors: request.contractors.map((c) => ({
-        name: c.name,
-        aliases: c.aliases,
-        pendingBatches: c.pendingBatches.map((b) => b.batchLabel),
-      })),
-    });
+    const model = process.env.SARVAM_LLM_MODEL?.trim() || 'sarvam-105b-conversations';
+
+    const contractorListText =
+      request.contractors.length > 0
+        ? request.contractors
+            .map((c) => {
+              const aliases = c.aliases.length > 0 ? ` (aliases: ${c.aliases.join(', ')})` : '';
+              const batches =
+                c.pendingBatches.length > 0
+                  ? ` [pending batches: ${c.pendingBatches.map((b) => b.batchLabel).join(', ')}]`
+                  : '';
+              return `- ${c.name}${aliases}${batches}`;
+            })
+            .join('\n')
+        : 'none';
+
+    const activeDraftText = request.activeDraft
+      ? request.activeDraft.kind === 'work_entry'
+        ? `Work Draft -> contractor=${request.activeDraft.contractorName ?? 'unknown'}, date=${request.activeDraft.workDate}, quantity=${request.activeDraft.quantity ?? 'unknown'}, rateRupees=${request.activeDraft.ratePaise !== null ? request.activeDraft.ratePaise / 100 : 'unknown'}, rateUnit=${request.activeDraft.rateUnit ?? 'unknown'}, receivedRupees=${request.activeDraft.initialPaidPaise / 100}`
+        : `Payment Draft -> contractor=${request.activeDraft.contractorName ?? 'unknown'}, date=${request.activeDraft.paymentDate}, amountRupees=${request.activeDraft.amountPaise !== null ? request.activeDraft.amountPaise / 100 : 'unknown'}`
+      : 'none';
+
+    const userPrompt = [
+      `Session Date (IST): ${request.sessionDateIST}`,
+      `Known contractors:\n${contractorListText}`,
+      `Active draft: ${activeDraftText}`,
+      `Spoken transcript: ${JSON.stringify(request.transcript)}`,
+      '',
+      'Extract the structured JSON object for this transcript.',
+    ].join('\n');
+
+    const requestBody: Record<string, unknown> = {
+      model,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'extracted_proposal',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              intent: {
+                type: 'string',
+                enum: [
+                  'record_work',
+                  'correct_draft',
+                  'record_payment',
+                  'query_balance',
+                  'confirm',
+                  'cancel',
+                  'unclear',
+                ],
+              },
+              contractorName: { type: ['string', 'null'] },
+              batchLabel: { type: ['string', 'null'] },
+              dateHint: { type: ['string', 'null'] },
+              quantity: { type: ['integer', 'null'] },
+              rateRupees: { type: ['number', 'null'] },
+              rateUnit: { type: ['string', 'null'], enum: ['piece', 'dozen', null] },
+              rateUnitExplicit: { type: 'boolean' },
+              receivedRupees: { type: ['number', 'null'] },
+              promisedRupees: { type: ['number', 'null'] },
+              promiseDateHint: { type: ['string', 'null'] },
+              returnedPieces: { type: ['integer', 'null'] },
+              returnNote: { type: ['string', 'null'] },
+              paymentAmountRupees: { type: ['number', 'null'] },
+              targetBatchLabelHint: { type: ['string', 'null'] },
+              unclearReasonHi: { type: ['string', 'null'] },
+              unclearReasonEn: { type: ['string', 'null'] },
+            },
+            required: ['intent', 'rateUnitExplicit'],
+            additionalProperties: false,
+          },
+        },
+      },
+      temperature: 0.1,
+      max_tokens: 1600,
+    };
+    if (model === 'sarvam-105b') {
+      requestBody.reasoning_effort = 'medium';
+    }
 
     const res = await fetch(`${SARVAM_BASE_URL}/v2/chat/completions`, {
       method: 'POST',
@@ -157,16 +205,7 @@ export class SarvamExtractionProvider implements ExtractionProvider {
         'api-subscription-key': apiKey,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPayload },
-        ],
-        response_format: { type: 'json_object' },
-        temperature: 0.1,
-        max_tokens: 1200,
-      }),
+      body: JSON.stringify(requestBody),
       signal: AbortSignal.timeout(options?.timeoutMs ?? 25000),
     });
 
@@ -176,7 +215,7 @@ export class SarvamExtractionProvider implements ExtractionProvider {
     }
 
     const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: string | null; reasoning_content?: string | null } }>;
     };
     const content = data.choices?.[0]?.message?.content;
     if (!content) {
