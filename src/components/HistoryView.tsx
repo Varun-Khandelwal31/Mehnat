@@ -1,11 +1,13 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   CheckCircle2,
   Clock,
   FileText,
   History as HistoryIcon,
   Pencil,
+  Send,
   Wallet,
 } from 'lucide-react';
 import { formatDisplayDate } from '@shared/date';
@@ -25,9 +27,17 @@ interface HistoryViewProps {
     returnedPieces: number;
     reason: string;
   }) => string | null;
+  onRecordPaymentForContractor: (contractorId: string) => void;
+  onShareForContractor: (contractorId: string) => void;
 }
 
-export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryViewProps) {
+export function HistoryView({
+  lang,
+  diary,
+  onApplyBatchCorrection,
+  onRecordPaymentForContractor,
+  onShareForContractor,
+}: HistoryViewProps) {
   const t = UI_STRINGS[lang];
   const [searchText, setSearchText] = useState('');
   const [contractorFilter, setContractorFilter] = useState('all');
@@ -74,7 +84,7 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
         );
         return { ...cs, batches, payments };
       })
-      .filter((cs) => cs.batches.length > 0 || cs.payments.length > 0 || !fromDate && !toDate);
+      .filter((cs) => cs.batches.length > 0 || cs.payments.length > 0 || (!fromDate && !toDate));
   }, [overall, searchText, contractorFilter, fromDate, toDate]);
 
   const selectedBatchDetail: { contractorName: string; summary: BatchSummary } | null =
@@ -147,8 +157,8 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
 
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl border border-[#DCD3C4] bg-white p-5 shadow-sm">
-        <h2 className="text-xl font-bold text-[#0F5C5C]">{t.historyHeading}</h2>
+      <section className="rounded-3xl border border-[#D8CEBD] bg-white p-5 shadow-sm">
+        <h2 className="text-xl font-extrabold text-[#0B4F4F]">{t.historyHeading}</h2>
 
         <div role="search" className="mt-4">
           <form
@@ -156,7 +166,7 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
             className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
           >
             <div className="flex flex-col gap-1">
-              <label htmlFor="hist-search" className="text-xs font-bold text-[#4A5757]">
+              <label htmlFor="hist-search" className="text-xs font-bold text-[#485656]">
                 {lang === 'hi' ? 'नाम से खोजें' : 'Search'}
               </label>
               <input
@@ -165,19 +175,19 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder={t.searchPlaceholder}
-                className="min-h-11 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3"
+                className="min-h-11 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label htmlFor="hist-contractor" className="text-xs font-bold text-[#4A5757]">
+              <label htmlFor="hist-contractor" className="text-xs font-bold text-[#485656]">
                 {lang === 'hi' ? 'ठेकेदार' : 'Contractor'}
               </label>
               <select
                 id="hist-contractor"
                 value={contractorFilter}
                 onChange={(e) => setContractorFilter(e.target.value)}
-                className="min-h-11 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3"
+                className="min-h-11 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3"
               >
                 <option value="all">{t.allContractors}</option>
                 {diary.contractors.map((c) => (
@@ -189,7 +199,7 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
             </div>
 
             <div className="flex flex-col gap-1">
-              <label htmlFor="hist-from" className="text-xs font-bold text-[#4A5757]">
+              <label htmlFor="hist-from" className="text-xs font-bold text-[#485656]">
                 {t.fromDate}
               </label>
               <input
@@ -197,12 +207,12 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
                 type="date"
                 value={fromDate}
                 onChange={(e) => setFromDate(e.target.value)}
-                className="min-h-11 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3"
+                className="min-h-11 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3"
               />
             </div>
 
             <div className="flex flex-col gap-1">
-              <label htmlFor="hist-to" className="text-xs font-bold text-[#4A5757]">
+              <label htmlFor="hist-to" className="text-xs font-bold text-[#485656]">
                 {t.toDate}
               </label>
               <input
@@ -210,7 +220,7 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
                 type="date"
                 value={toDate}
                 onChange={(e) => setToDate(e.target.value)}
-                className="min-h-11 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3"
+                className="min-h-11 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3"
               />
             </div>
           </form>
@@ -218,157 +228,232 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
       </section>
 
       {filteredSummaries.length === 0 ? (
-        <div className="rounded-3xl border border-[#DCD3C4] bg-white p-6 text-center text-[#4A5757]">
+        <div className="rounded-3xl border border-[#D8CEBD] bg-white p-6 text-center text-[#485656]">
           {t.noEntriesYet}
         </div>
       ) : (
-        filteredSummaries.map((cs) => (
-          <section
-            key={cs.contractor.id}
-            className="space-y-3 rounded-3xl border border-[#DCD3C4] bg-white p-5 shadow-sm"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE8DC] pb-3">
-              <div>
-                <h3 className="text-lg font-extrabold text-[#1A2424]">
-                  {cs.contractor.name}
-                </h3>
-                <p className="text-xs text-[#4A5757]">
-                  {lang === 'hi' ? 'कुल कमाई' : 'Earned'}: {formatINR(cs.totalEarnedPaise)} ·{' '}
-                  {lang === 'hi' ? 'मिला' : 'Received'}: {formatINR(cs.totalReceivedPaise)}
-                </p>
-              </div>
-              <div className="text-right">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E6F2F1] px-3 py-1 text-sm font-extrabold text-[#0F5C5C]">
-                  <Clock className="h-4 w-4" aria-hidden="true" />
-                  {lang === 'hi' ? 'बाकी: ' : 'Pending: '}
-                  {formatINR(cs.totalPendingPaise)}
-                </span>
-              </div>
-            </div>
+        filteredSummaries.map((cs) => {
+          const paidRatio =
+            cs.totalEarnedPaise > 0
+              ? Math.min(100, Math.round((cs.totalReceivedPaise / cs.totalEarnedPaise) * 100))
+              : 100;
 
-            {/* Batches */}
-            <div className="space-y-2.5">
-              {cs.batches.map((bs) => (
-                <article
-                  key={bs.batch.id}
-                  className="rounded-2xl border border-[#EFE8DC] bg-[#FAF6F0] p-3.5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-[#E6F2F1] px-2.5 py-0.5 text-xs font-bold text-[#0F5C5C]">
-                          <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-                          {t.workBadge}
-                        </span>
-                        <span className="font-bold text-[#1A2424]">
-                          {bs.batch.batchLabel}
-                        </span>
-                        {bs.corrections.length > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#EDE9FE] px-2.5 py-0.5 text-xs font-bold text-[#5B21B6]">
-                            <HistoryIcon className="h-3 w-3" aria-hidden="true" />
-                            {t.correctionBadge} ({bs.corrections.length})
-                          </span>
-                        )}
-                        {bs.batch.needsReturnClarification && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3E2] px-2.5 py-0.5 text-xs font-bold text-[#9A4A00]">
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                            {t.returnBadge}: {bs.batch.returnedPieces}
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="mt-1 text-sm text-[#4A5757]">
-                        {formatDisplayDate(bs.batch.workDate, lang)} · {bs.batch.quantity}{' '}
-                        {lang === 'hi' ? 'पीस' : 'pcs'} ×{' '}
-                        {formatINR(bs.batch.ratePaise, { decimals: 'always' })}/
-                        {bs.batch.rateUnit === 'dozen'
-                          ? lang === 'hi'
-                            ? 'दर्जन'
-                            : 'doz'
-                          : lang === 'hi'
-                            ? 'पीस'
-                            : 'pc'}
-                      </p>
-                    </div>
-
-                    <div className="text-right">
-                      <p className="text-base font-extrabold text-[#1A2424]">
-                        {formatINR(bs.batch.earnedPaise)}
-                      </p>
-                      <p className="text-xs font-semibold text-[#0F5C5C]">
-                        {bs.pendingPaise === 0
-                          ? lang === 'hi'
-                            ? 'पूरा मिला'
-                            : 'Settled'
-                          : `${lang === 'hi' ? 'बाकी' : 'Due'}: ${formatINR(bs.pendingPaise)}`}
-                      </p>
-                    </div>
+          return (
+            <section
+              key={cs.contractor.id}
+              className="space-y-3.5 rounded-3xl border border-[#D8CEBD] bg-white p-5 shadow-sm"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFE8DC] pb-3.5">
+                <div className="flex items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#E3F1EF] text-base font-black text-[#0B4F4F]"
+                  >
+                    {cs.contractor.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-extrabold text-[#172121]">
+                      {cs.contractor.name}
+                    </h3>
+                    <p className="text-xs font-medium text-[#485656]">
+                      {lang === 'hi' ? 'कुल कमाई' : 'Earned'}: {formatINR(cs.totalEarnedPaise)} ·{' '}
+                      {lang === 'hi' ? 'मिला' : 'Received'}: {formatINR(cs.totalReceivedPaise)}
+                    </p>
                   </div>
+                </div>
 
-                  <div className="mt-2.5 flex justify-end">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-extrabold ${
+                      cs.totalPendingPaise > 0
+                        ? 'bg-[#FEF3E2] text-[#9A4A00]'
+                        : 'bg-[#DCFCE7] text-[#166534]'
+                    }`}
+                  >
+                    <Clock className="h-4 w-4" aria-hidden="true" />
+                    {cs.totalPendingPaise > 0
+                      ? `${lang === 'hi' ? 'बाकी:' : 'Pending:'} ${formatINR(cs.totalPendingPaise)}`
+                      : lang === 'hi'
+                        ? 'हिसाब साफ़ ✓'
+                        : 'Settled ✓'}
+                  </span>
+                </div>
+              </div>
+
+              {/* Contractor progress bar & quick actions */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F8F4EC] p-3">
+                <div className="min-w-44 flex-1">
+                  <div className="mb-1 flex justify-between text-xs font-bold text-[#485656]">
+                    <span>{lang === 'hi' ? 'भुगतान स्थिति' : 'Collection progress'}</span>
+                    <span>{paidRatio}%</span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-[#D8CEBD]">
+                    <div
+                      className="h-full rounded-full bg-[#0B4F4F]"
+                      style={{ width: `${paidRatio}%` }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex gap-2">
+                  {cs.totalPendingPaise > 0 && (
                     <button
                       type="button"
-                      onClick={() => openDetail(bs)}
-                      className="min-h-10 rounded-xl border border-[#0F5C5C]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#0F5C5C] hover:bg-[#E6F2F1]"
+                      aria-label={
+                        lang === 'hi'
+                          ? `${cs.contractor.name} का भुगतान लिखें`
+                          : `Add payment for ${cs.contractor.name}`
+                      }
+                      onClick={() => onRecordPaymentForContractor(cs.contractor.id)}
+                      className="min-h-10 rounded-xl bg-[#0B4F4F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#083D3D]"
                     >
-                      {t.viewDetails}
+                      {lang === 'hi' ? '+ भुगतान लिखें' : '+ Add Payment'}
                     </button>
-                  </div>
-                </article>
-              ))}
-            </div>
+                  )}
+                  <button
+                    type="button"
+                    aria-label={
+                      lang === 'hi'
+                        ? `${cs.contractor.name} की पर्ची भेजें`
+                        : `Share statement for ${cs.contractor.name}`
+                    }
+                    onClick={() => onShareForContractor(cs.contractor.id)}
+                    className="flex min-h-10 items-center gap-1 rounded-xl border border-[#0B4F4F]/30 bg-white px-3 py-1.5 text-xs font-bold text-[#0B4F4F] hover:bg-[#E3F1EF]"
+                  >
+                    <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{lang === 'hi' ? 'पर्ची भेजें' : 'Statement'}</span>
+                  </button>
+                </div>
+              </div>
 
-            {/* Payments */}
-            {cs.payments.length > 0 && (
-              <div className="space-y-2 pt-1">
-                <h4 className="text-xs font-bold uppercase tracking-wide text-[#4A5757]">
-                  {lang === 'hi' ? 'मिले हुए भुगतान' : 'Payments Received'}
-                </h4>
-                <ul className="space-y-1.5">
-                  {cs.payments.map((p) => (
-                    <li
-                      key={p.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-sm"
-                    >
-                      <div className="flex items-center gap-2">
-                        <Wallet className="h-4 w-4 text-[#166534]" aria-hidden="true" />
-                        <span className="font-bold text-[#166534]">{t.paymentBadge}</span>
-                        <span className="text-[#4A5757]">
-                          {formatDisplayDate(p.paymentDate, lang)}
-                        </span>
+              {/* Batches */}
+              <div className="space-y-2.5">
+                {cs.batches.map((bs) => (
+                  <article
+                    key={bs.batch.id}
+                    className="rounded-2xl border border-[#EFE8DC] bg-[#F8F4EC] p-3.5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#E3F1EF] px-2.5 py-0.5 text-xs font-bold text-[#0B4F4F]">
+                            <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                            {t.workBadge}
+                          </span>
+                          <span className="font-extrabold text-[#172121]">
+                            {bs.batch.batchLabel}
+                          </span>
+                          {bs.corrections.length > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#EDE9FE] px-2.5 py-0.5 text-xs font-bold text-[#5B21B6]">
+                              <HistoryIcon className="h-3 w-3" aria-hidden="true" />
+                              {t.correctionBadge} ({bs.corrections.length})
+                            </span>
+                          )}
+                          {bs.batch.needsReturnClarification && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF3E2] px-2.5 py-0.5 text-xs font-bold text-[#9A4A00]">
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                              {t.returnBadge}: {bs.batch.returnedPieces}
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="mt-1.5 text-sm font-medium text-[#485656]">
+                          {formatDisplayDate(bs.batch.workDate, lang)} · {bs.batch.quantity}{' '}
+                          {lang === 'hi' ? 'पीस' : 'pcs'} ×{' '}
+                          {formatINR(bs.batch.ratePaise, { decimals: 'always' })}/
+                          {bs.batch.rateUnit === 'dozen'
+                            ? lang === 'hi'
+                              ? 'दर्जन'
+                              : 'doz'
+                            : lang === 'hi'
+                              ? 'पीस'
+                              : 'pc'}
+                        </p>
                       </div>
-                      <span className="font-extrabold text-[#166534]">
-                        +{formatINR(p.amountPaise)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
 
-            {/* Promises */}
-            {cs.promises.filter((pr) => pr.status === 'pending').length > 0 && (
-              <div className="space-y-1.5 pt-1">
-                <h4 className="text-xs font-bold uppercase tracking-wide text-[#9A4A00]">
-                  {t.promiseBadge}
-                </h4>
-                {cs.promises
-                  .filter((pr) => pr.status === 'pending')
-                  .map((pr) => (
-                    <div
-                      key={pr.id}
-                      className="flex items-center justify-between rounded-xl border border-[#F59E0B]/40 bg-[#FEF3E2] px-3 py-2 text-sm text-[#7C2D12]"
-                    >
-                      <span>
-                        {formatDisplayDate(pr.dueDate, lang)} {pr.note ? `· ${pr.note}` : ''}
-                      </span>
-                      <span className="font-bold">{formatINR(pr.promisedAmountPaise)}</span>
+                      <div className="text-right">
+                        <p className="text-base font-black text-[#172121]">
+                          {formatINR(bs.batch.earnedPaise)}
+                        </p>
+                        <p
+                          className={`text-xs font-bold ${
+                            bs.pendingPaise === 0 ? 'text-[#166534]' : 'text-[#9A4A00]'
+                          }`}
+                        >
+                          {bs.pendingPaise === 0
+                            ? lang === 'hi'
+                              ? 'पूरा मिला ✓'
+                              : 'Settled ✓'
+                            : `${lang === 'hi' ? 'बाकी' : 'Due'}: ${formatINR(bs.pendingPaise)}`}
+                        </p>
+                      </div>
                     </div>
-                  ))}
+
+                    <div className="mt-2.5 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => openDetail(bs)}
+                        className="min-h-10 rounded-xl border border-[#0B4F4F]/35 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0B4F4F] hover:bg-[#E3F1EF]"
+                      >
+                        {t.viewDetails}
+                      </button>
+                    </div>
+                  </article>
+                ))}
               </div>
-            )}
-          </section>
-        ))
+
+              {/* Payments */}
+              {cs.payments.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <h4 className="text-xs font-bold uppercase tracking-wide text-[#485656]">
+                    {lang === 'hi' ? 'मिले हुए भुगतान' : 'Payments Received'}
+                  </h4>
+                  <ul className="space-y-1.5">
+                    {cs.payments.map((p) => (
+                      <li
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 rounded-2xl border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-sm"
+                      >
+                        <div className="flex items-center gap-2">
+                          <Wallet className="h-4 w-4 text-[#166534]" aria-hidden="true" />
+                          <span className="font-bold text-[#166534]">{t.paymentBadge}</span>
+                          <span className="text-[#485656]">
+                            {formatDisplayDate(p.paymentDate, lang)}
+                          </span>
+                        </div>
+                        <span className="font-black text-[#166534]">
+                          +{formatINR(p.amountPaise)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* Promises */}
+              {cs.promises.filter((pr) => pr.status === 'pending').length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <h4 className="text-xs font-bold uppercase tracking-wide text-[#9A4A00]">
+                    {t.promiseBadge}
+                  </h4>
+                  {cs.promises
+                    .filter((pr) => pr.status === 'pending')
+                    .map((pr) => (
+                      <div
+                        key={pr.id}
+                        className="flex items-center justify-between rounded-2xl border border-[#F59E0B]/40 bg-[#FEF3E2] px-3.5 py-2.5 text-sm text-[#7C2D12]"
+                      >
+                        <span>
+                          {formatDisplayDate(pr.dueDate, lang)} {pr.note ? `· ${pr.note}` : ''}
+                        </span>
+                        <span className="font-extrabold">{formatINR(pr.promisedAmountPaise)}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </section>
+          );
+        })
       )}
 
       {/* Batch Detail & Correction History Dialog */}
@@ -376,34 +461,34 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
         ref={detailDialogRef}
         aria-labelledby={detailTitleId}
         onClose={closeDetail}
-        className="w-[min(94vw,34rem)] rounded-2xl border border-[#DCD3C4] bg-white p-5 text-[#1A2424] shadow-2xl"
+        className="w-[min(94vw,34rem)] rounded-3xl border border-[#D8CEBD] bg-white p-5 text-[#172121] shadow-2xl"
       >
         {selectedBatchDetail && (
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3 border-b border-[#EFE8DC] pb-3">
               <div>
-                <h1 id={detailTitleId} className="text-lg font-extrabold text-[#0F5C5C]">
+                <h1 id={detailTitleId} className="text-lg font-extrabold text-[#0B4F4F]">
                   {selectedBatchDetail.contractorName} —{' '}
                   {selectedBatchDetail.summary.batch.batchLabel}
                 </h1>
-                <p className="text-xs text-[#4A5757]">
+                <p className="text-xs text-[#485656]">
                   {formatDisplayDate(selectedBatchDetail.summary.batch.workDate, lang)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={closeDetail}
-                className="min-h-10 rounded-xl border border-[#DCD3C4] px-3 text-sm font-bold hover:bg-[#FAF6F0]"
+                className="min-h-10 rounded-xl border border-[#D8CEBD] px-3 text-sm font-bold hover:bg-[#F8F4EC]"
               >
                 {lang === 'hi' ? 'बंद करें' : 'Close'}
               </button>
             </div>
 
-            <div className="rounded-2xl bg-[#FAF6F0] p-3.5 text-sm space-y-1.5">
-              <p className="font-bold text-[#0F5C5C]">
+            <div className="space-y-2 rounded-2xl bg-[#F8F4EC] p-4 text-sm">
+              <p className="font-extrabold text-[#0B4F4F]">
                 {lang === 'hi' ? 'हिसाब की गणना:' : 'Calculation:'}
               </p>
-              <p>
+              <p className="font-semibold">
                 {selectedBatchDetail.summary.batch.quantity} {lang === 'hi' ? 'पीस' : 'pcs'} ×{' '}
                 {formatINR(selectedBatchDetail.summary.batch.ratePaise, { decimals: 'always' })} /{' '}
                 {selectedBatchDetail.summary.batch.rateUnit === 'dozen'
@@ -429,8 +514,8 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
                 </p>
               )}
               {selectedBatchDetail.summary.batch.sourceTranscript && (
-                <p className="pt-1 text-xs text-[#4A5757]">
-                  <span className="font-semibold">
+                <p className="border-t border-[#D8CEBD] pt-2 text-xs text-[#485656]">
+                  <span className="font-bold">
                     {lang === 'hi' ? 'स्रोत बात: ' : 'Source transcript: '}
                   </span>
                   “{selectedBatchDetail.summary.batch.sourceTranscript}”
@@ -440,33 +525,36 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
 
             {/* Correction History */}
             <div className="space-y-2">
-              <h2 className="text-sm font-bold text-[#1A2424]">
+              <h2 className="text-sm font-extrabold text-[#172121]">
                 {lang === 'hi' ? 'सुधार का इतिहास' : 'Correction History'}
               </h2>
               {selectedBatchDetail.summary.corrections.length === 0 ? (
-                <p className="text-xs text-[#5E6B6B]">
-                  {lang === 'hi' ? 'इस बैच में कोई सुधार नहीं हुआ है।' : 'No corrections recorded on this batch.'}
+                <p className="text-xs text-[#647272]">
+                  {lang === 'hi'
+                    ? 'इस बैच में कोई सुधार नहीं हुआ है।'
+                    : 'No corrections recorded on this batch.'}
                 </p>
               ) : (
                 <ul className="space-y-2">
                   {selectedBatchDetail.summary.corrections.map((cor) => (
                     <li
                       key={cor.id}
-                      className="rounded-xl border border-[#DDD6FE] bg-[#F5F3FF] p-2.5 text-xs"
+                      className="rounded-2xl border border-[#DDD6FE] bg-[#F5F3FF] p-3 text-xs"
                     >
-                      <p className="font-bold text-[#5B21B6]">{cor.reason}</p>
-                      <p className="mt-1">
-                        {lang === 'hi' ? 'पहले:' : 'Before:'}{' '}
-                        {cor.previousSnapshot.quantity} pcs @{' '}
-                        {formatINR(cor.previousSnapshot.ratePaise, { decimals: 'always' })}/
-                        {cor.previousSnapshot.rateUnit} ={' '}
-                        {formatINR(cor.previousSnapshot.earnedPaise)}
-                      </p>
-                      <p className="font-semibold">
-                        {lang === 'hi' ? 'बाद में:' : 'After:'} {cor.newSnapshot.quantity} pcs @{' '}
-                        {formatINR(cor.newSnapshot.ratePaise, { decimals: 'always' })}/
-                        {cor.newSnapshot.rateUnit} = {formatINR(cor.newSnapshot.earnedPaise)}
-                      </p>
+                      <p className="font-extrabold text-[#5B21B6]">{cor.reason}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg bg-white px-2 py-1 text-[#485656]">
+                          {lang === 'hi' ? 'पहले:' : 'Before:'} {cor.previousSnapshot.quantity} pcs @{' '}
+                          {formatINR(cor.previousSnapshot.ratePaise, { decimals: 'always' })} ={' '}
+                          {formatINR(cor.previousSnapshot.earnedPaise)}
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5 text-[#5B21B6]" aria-hidden="true" />
+                        <span className="rounded-lg bg-white px-2 py-1 font-bold text-[#172121]">
+                          {lang === 'hi' ? 'अब:' : 'After:'} {cor.newSnapshot.quantity} pcs @{' '}
+                          {formatINR(cor.newSnapshot.ratePaise, { decimals: 'always' })} ={' '}
+                          {formatINR(cor.newSnapshot.earnedPaise)}
+                        </span>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -477,15 +565,17 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
               <button
                 type="button"
                 onClick={() => setEditingCorrection(true)}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-[#0F5C5C] bg-[#E6F2F1] px-4 py-2 text-sm font-bold text-[#0F5C5C]"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-[#0B4F4F] bg-[#E3F1EF] px-4 py-2 text-sm font-extrabold text-[#0B4F4F]"
               >
                 <Pencil className="h-4 w-4" aria-hidden="true" />
-                <span>{lang === 'hi' ? 'इस बैच में सुधार जोड़ें' : 'Record Correction on Batch'}</span>
+                <span>
+                  {lang === 'hi' ? 'इस बैच में सुधार जोड़ें' : 'Record Correction on Batch'}
+                </span>
               </button>
             ) : (
               <form
                 onSubmit={submitCorrection}
-                className="space-y-3 rounded-2xl border border-[#DCD3C4] bg-[#FAF6F0] p-3.5"
+                className="space-y-3 rounded-2xl border border-[#D8CEBD] bg-[#F8F4EC] p-3.5"
               >
                 {editError && (
                   <p role="alert" className="text-sm font-bold text-[#9F1D1D]">
@@ -541,11 +631,13 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
                     type="text"
                     value={editReason}
                     onChange={(e) => setEditReason(e.target.value)}
-                    placeholder={lang === 'hi' ? 'जैसे: गिनती में 10 पीस कम थे' : 'e.g. Count corrected to 110'}
+                    placeholder={
+                      lang === 'hi' ? 'जैसे: गिनती में 10 पीस कम थे' : 'e.g. Count corrected to 110'
+                    }
                     className="min-h-11 rounded-xl border border-[#767676] bg-white px-3"
                   />
                 </label>
-                <p className="text-xs font-semibold text-[#0F5C5C]">
+                <p className="text-xs font-bold text-[#0B4F4F]">
                   {(() => {
                     const q = Number.parseInt(editQty, 10);
                     const r = Number.parseFloat(editRate);
@@ -559,13 +651,13 @@ export function HistoryView({ lang, diary, onApplyBatchCorrection }: HistoryView
                   <button
                     type="button"
                     onClick={() => setEditingCorrection(false)}
-                    className="min-h-11 rounded-xl border border-[#DCD3C4] bg-white px-4 text-sm font-bold"
+                    className="min-h-11 rounded-xl border border-[#D8CEBD] bg-white px-4 text-sm font-bold"
                   >
                     {lang === 'hi' ? 'रद्द' : 'Cancel'}
                   </button>
                   <button
                     type="submit"
-                    className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0F5C5C] px-4 text-sm font-bold text-white"
+                    className="flex min-h-11 items-center gap-1.5 rounded-xl bg-[#0B4F4F] px-4 text-sm font-bold text-white"
                   >
                     <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                     <span>{lang === 'hi' ? 'सुधार सेव करें' : 'Save Correction'}</span>

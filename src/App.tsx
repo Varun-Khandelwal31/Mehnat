@@ -71,6 +71,8 @@ export function App() {
   const [balanceAnswer, setBalanceAnswer] = useState<BalanceQueryResult | null>(null);
 
   const [manualModal, setManualModal] = useState<'work' | 'payment' | null>(null);
+  const [preselectedContractorId, setPreselectedContractorId] = useState<string | null>(null);
+  const [shareContractorId, setShareContractorId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -90,10 +92,8 @@ export function App() {
     let active = true;
     dirtyInModeRef.current = false;
     loadDiary(mode).then((loadedDiary) => {
-      if (active) {
-        if (!dirtyInModeRef.current) {
-          setDiary(loadedDiary);
-        }
+      if (active && !dirtyInModeRef.current) {
+        setDiary(loadedDiary);
       }
     });
     return () => {
@@ -160,7 +160,6 @@ export function App() {
   }
 
   async function playReadback(text: string) {
-    // Ensure microphone is never active when playing voice readback
     if (recorderRef.current) {
       recorderRef.current.cancel();
       recorderRef.current = null;
@@ -181,6 +180,69 @@ export function App() {
     setIsSpeaking(false);
   }
 
+  async function runInterpretFlow(transcript: string) {
+    setLastTranscript(transcript);
+    const response = await interpretTranscript({
+      transcript,
+      sessionDateIST: todayIST(),
+      activeDraft,
+      contractors: buildInterpretContext(),
+    });
+
+    if (response.action === 'confirm_active' && activeDraft) {
+      const ok = commitActiveDraft(activeDraft);
+      if (ok) {
+        await playReadback(lang === 'hi' ? 'रिकॉर्ड सेव हो गया।' : 'Entry saved successfully.');
+      }
+      return;
+    }
+
+    if (response.action === 'cancel_active') {
+      setActiveDraft(null);
+      setBalanceAnswer(null);
+      setVoiceState('Cancelled');
+      await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
+      return;
+    }
+
+    if (response.action === 'balance_answer' && response.balanceAnswer) {
+      setBalanceAnswer(response.balanceAnswer);
+      setVoiceState(response.unresolved.length > 0 ? 'Clarifying' : 'Reviewing');
+      setTab('review');
+      await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
+      return;
+    }
+
+    if (response.draft) {
+      setActiveDraft(response.draft);
+      setBalanceAnswer(null);
+      setVoiceState(response.unresolved.length > 0 ? 'Clarifying' : 'Awaiting confirmation');
+      setTab('review');
+      await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
+      return;
+    }
+
+    setVoiceState('Clarifying');
+    setVoiceError(lang === 'hi' ? response.readbackHi : response.readbackEn);
+    await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
+  }
+
+  async function handleInterpretTypedText(transcript: string) {
+    if (processingLockRef.current) return;
+    processingLockRef.current = true;
+    setVoiceState('Processing');
+    setVoiceError(null);
+    try {
+      await runInterpretFlow(transcript);
+    } catch (err) {
+      setVoiceState('Error');
+      const rawMsg = err instanceof Error ? err.message : 'Interpretation failed';
+      setVoiceError(rawMsg);
+    } finally {
+      processingLockRef.current = false;
+    }
+  }
+
   async function processRecordedBlob(blob: Blob) {
     if (processingLockRef.current) return;
     processingLockRef.current = true;
@@ -197,56 +259,7 @@ export function App() {
       }
 
       const stt = await transcribeAudioBlob(blob);
-      setLastTranscript(stt.transcript);
-
-      const response = await interpretTranscript({
-        transcript: stt.transcript,
-        sessionDateIST: todayIST(),
-        activeDraft,
-        contractors: buildInterpretContext(),
-      });
-
-      if (response.action === 'confirm_active' && activeDraft) {
-        const ok = commitActiveDraft(activeDraft);
-        if (ok) {
-          await playReadback(
-            lang === 'hi' ? 'रिकॉर्ड सेव हो गया।' : 'Entry saved successfully.',
-          );
-        }
-        return;
-      }
-
-      if (response.action === 'cancel_active') {
-        setActiveDraft(null);
-        setBalanceAnswer(null);
-        setVoiceState('Cancelled');
-        await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
-        return;
-      }
-
-      if (response.action === 'balance_answer' && response.balanceAnswer) {
-        setBalanceAnswer(response.balanceAnswer);
-        setVoiceState(response.unresolved.length > 0 ? 'Clarifying' : 'Reviewing');
-        setTab('review');
-        await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
-        return;
-      }
-
-      if (response.draft) {
-        setActiveDraft(response.draft);
-        setBalanceAnswer(null);
-        setVoiceState(
-          response.unresolved.length > 0 ? 'Clarifying' : 'Awaiting confirmation',
-        );
-        setTab('review');
-        await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
-        return;
-      }
-
-      // Unclear — preserve existing draft if any
-      setVoiceState('Clarifying');
-      setVoiceError(lang === 'hi' ? response.readbackHi : response.readbackEn);
-      await playReadback(lang === 'hi' ? response.readbackHi : response.readbackEn);
+      await runInterpretFlow(stt.transcript);
     } catch (err) {
       setVoiceState('Error');
       const rawMsg = err instanceof Error ? err.message : 'Voice processing failed';
@@ -405,23 +418,36 @@ export function App() {
     return true;
   }
 
-  function handleCheckBalanceQuick() {
+  function handleCheckBalanceQuick(contractorId?: string) {
     if (summary.contractorSummaries.length === 0) {
       showToast(t.noEntriesYet);
       return;
     }
-    const top = summary.contractorSummaries[0];
-    const hiText = `कुल बाकी ${formatHindiSpeechRupees(summary.totalPendingPaise)} है। सबसे ज़्यादा ${top.contractor.name} से ${formatHindiSpeechRupees(top.totalPendingPaise)} बाकी हैं।`;
-    const enText = `Total pending is ${formatINR(summary.totalPendingPaise)}. ${top.contractor.name} owes ${formatINR(top.totalPendingPaise)}.`;
+    const target =
+      (contractorId &&
+        summary.contractorSummaries.find((c) => c.contractor.id === contractorId)) ||
+      summary.contractorSummaries[0];
+
+    const hiText = contractorId
+      ? `${target.contractor.name} से ${formatHindiSpeechRupees(target.totalPendingPaise)} बाकी हैं।`
+      : `कुल बाकी ${formatHindiSpeechRupees(summary.totalPendingPaise)} है। सबसे ज़्यादा ${target.contractor.name} से ${formatHindiSpeechRupees(target.totalPendingPaise)} बाकी हैं।`;
+    const enText = contractorId
+      ? `${target.contractor.name} owes ${formatINR(target.totalPendingPaise)}.`
+      : `Total pending is ${formatINR(summary.totalPendingPaise)}. ${target.contractor.name} owes ${formatINR(target.totalPendingPaise)}.`;
+
     setBalanceAnswer({
       kind: 'balance_query',
-      contractorId: top.contractor.id,
-      contractorName: top.contractor.name,
-      totalEarnedPaise: summary.totalEarnedPaise,
-      totalReceivedPaise: summary.totalReceivedPaise,
-      pendingPaise: summary.totalPendingPaise,
-      pendingPromisedPaise: summary.pendingPromisedPaise,
-      supportingBatchCount: top.batches.filter((b) => b.pendingPaise > 0).length,
+      contractorId: target.contractor.id,
+      contractorName: target.contractor.name,
+      totalEarnedPaise: contractorId ? target.totalEarnedPaise : summary.totalEarnedPaise,
+      totalReceivedPaise: contractorId
+        ? target.totalReceivedPaise
+        : summary.totalReceivedPaise,
+      pendingPaise: contractorId ? target.totalPendingPaise : summary.totalPendingPaise,
+      pendingPromisedPaise: contractorId
+        ? target.pendingPromisedPaise
+        : summary.pendingPromisedPaise,
+      supportingBatchCount: target.batches.filter((b) => b.pendingPaise > 0).length,
       sourceTranscript: lang === 'hi' ? 'बकाया जाँच' : 'Balance lookup',
       unresolved: [],
       readbackHi: hiText,
@@ -433,31 +459,40 @@ export function App() {
   }
 
   return (
-    <div className="min-h-dvh bg-[#FAF6F0] pb-24 text-[#1A2424] md:pb-8">
+    <div className="min-h-dvh bg-[#F8F4EC] pb-24 text-[#172121] md:pb-8">
       <a
         href="#main-content"
-        className="visually-hidden fixed left-3 top-3 z-50 rounded-xl bg-[#0F5C5C] px-4 py-2 font-bold text-white shadow-lg"
+        className="visually-hidden fixed left-3 top-3 z-50 rounded-xl bg-[#0B4F4F] px-4 py-2 font-bold text-white shadow-lg"
       >
         {t.skipToMain}
       </a>
 
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-[#DCD3C4] bg-[#FAF6F0]/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[#D8CEBD] bg-[#F8F4EC]/95 backdrop-blur">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2 px-4 py-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-extrabold tracking-tight text-[#0F5C5C]">
-              {t.appTitle}
-            </h1>
-            <p className="truncate text-xs font-medium text-[#4A5757]">{t.appSubtitle}</p>
+          <div className="flex min-w-0 items-center gap-2.5">
+            <img
+              src="/icons/icon-192.png"
+              alt=""
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0 rounded-xl border border-[#D8CEBD]"
+            />
+            <div className="min-w-0">
+              <h1 className="text-xl font-black tracking-tight text-[#0B4F4F]">
+                {t.appTitle}
+              </h1>
+              <p className="truncate text-xs font-medium text-[#485656]">{t.appSubtitle}</p>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setLang((l) => (l === 'hi' ? 'en' : 'hi'))}
-              className="flex min-h-11 items-center gap-1.5 rounded-xl border border-[#DCD3C4] bg-white px-3 text-sm font-bold text-[#1A2424] hover:bg-[#F2ECE1]"
+              className="flex min-h-11 items-center gap-1.5 rounded-xl border border-[#D8CEBD] bg-white px-3 text-sm font-bold text-[#172121] hover:bg-[#EFE8DA]"
             >
-              <Languages className="h-4 w-4 text-[#0F5C5C]" aria-hidden="true" />
+              <Languages className="h-4 w-4 text-[#0B4F4F]" aria-hidden="true" />
               <span>{t.langToggle}</span>
             </button>
 
@@ -465,9 +500,9 @@ export function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label={t.dataToolsTitle}
-              className="flex min-h-11 items-center gap-1.5 rounded-xl border border-[#DCD3C4] bg-white px-3 text-sm font-bold text-[#1A2424] hover:bg-[#F2ECE1]"
+              className="flex min-h-11 items-center gap-1.5 rounded-xl border border-[#D8CEBD] bg-white px-3 text-sm font-bold text-[#172121] hover:bg-[#EFE8DA]"
             >
-              <Database className="h-4 w-4 text-[#0F5C5C]" aria-hidden="true" />
+              <Database className="h-4 w-4 text-[#0B4F4F]" aria-hidden="true" />
               <span className="hidden sm:inline">
                 {lang === 'hi' ? 'डेटा/नमूना' : 'Data/Sample'}
               </span>
@@ -499,8 +534,8 @@ export function App() {
               aria-current={tab === id ? 'page' : undefined}
               className={`flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition ${
                 tab === id
-                  ? 'bg-[#0F5C5C] text-white'
-                  : 'bg-white text-[#1A2424] border border-[#DCD3C4] hover:bg-[#E6F2F1]'
+                  ? 'bg-[#0B4F4F] text-white shadow-sm'
+                  : 'border border-[#D8CEBD] bg-white text-[#172121] hover:bg-[#E3F1EF]'
               }`}
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -538,7 +573,7 @@ export function App() {
           <div
             role="status"
             aria-live="polite"
-            className="mb-4 rounded-2xl border border-[#166534] bg-[#DCFCE7] px-4 py-3 text-sm font-bold text-[#166534]"
+            className="mb-4 rounded-2xl border border-[#166534] bg-[#DCFCE7] px-4 py-3 text-sm font-extrabold text-[#166534]"
           >
             {toastMsg}
           </div>
@@ -557,10 +592,22 @@ export function App() {
             voiceError={voiceError}
             onStartVoice={handleStartVoice}
             onStopVoice={handleStopVoice}
-            onOpenManualWork={() => setManualModal('work')}
-            onOpenManualPayment={() => setManualModal('payment')}
+            onInterpretText={handleInterpretTypedText}
+            onOpenManualWork={(contractorId) => {
+              setPreselectedContractorId(contractorId ?? null);
+              setManualModal('work');
+            }}
+            onOpenManualPayment={(contractorId) => {
+              setPreselectedContractorId(contractorId ?? null);
+              setManualModal('payment');
+            }}
             onCheckBalance={handleCheckBalanceQuick}
             onOpenHistory={() => setTab('history')}
+            onOpenShareForContractor={(contractorId) => {
+              setShareContractorId(contractorId);
+              setTab('share');
+            }}
+            onTrySampleMode={() => switchMode('sample')}
           />
         )}
 
@@ -616,16 +663,30 @@ export function App() {
               showToast(lang === 'hi' ? 'सुधार सेव हो गया!' : 'Correction saved!');
               return null;
             }}
+            onRecordPaymentForContractor={(contractorId) => {
+              setPreselectedContractorId(contractorId);
+              setManualModal('payment');
+            }}
+            onShareForContractor={(contractorId) => {
+              setShareContractorId(contractorId);
+              setTab('share');
+            }}
           />
         )}
 
-        {tab === 'share' && <ShareView lang={lang} diary={diary} />}
+        {tab === 'share' && (
+          <ShareView
+            lang={lang}
+            diary={diary}
+            preselectedContractorId={shareContractorId}
+          />
+        )}
       </main>
 
       {/* Mobile Bottom Navigation */}
       <nav
         aria-label={lang === 'hi' ? 'मोबाइल नेविगेशन' : 'Mobile'}
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#DCD3C4] bg-white/95 backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[#D8CEBD] bg-white/95 backdrop-blur md:hidden"
       >
         <div className="mx-auto grid max-w-lg grid-cols-4">
           {(
@@ -646,7 +707,7 @@ export function App() {
               onClick={() => setTab(id)}
               aria-current={tab === id ? 'page' : undefined}
               className={`flex min-h-16 flex-col items-center justify-center gap-1 px-2 text-xs font-bold ${
-                tab === id ? 'bg-[#E6F2F1] text-[#0F5C5C]' : 'text-[#4A5757]'
+                tab === id ? 'bg-[#E3F1EF] text-[#0B4F4F]' : 'text-[#485656]'
               }`}
             >
               <Icon className="h-5 w-5" aria-hidden="true" />
@@ -660,10 +721,14 @@ export function App() {
       <ManualEntryModal
         open={manualModal !== null}
         mode={manualModal ?? 'work'}
+        preselectedContractorId={preselectedContractorId}
         lang={lang}
         contractors={diary.contractors}
         contractorSummaries={summary.contractorSummaries}
-        onClose={() => setManualModal(null)}
+        onClose={() => {
+          setManualModal(null);
+          setPreselectedContractorId(null);
+        }}
         onSubmitWork={(payload) => {
           const res = commitWorkEntry(diary, {
             idempotencyKey: makeId('manual_work'),

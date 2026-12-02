@@ -22,7 +22,14 @@ async function waitForServer(url, timeoutMs = 10000) {
 
 async function run() {
   const server = spawn('node', ['dist/server/server/index.js'], {
-    env: { ...process.env, NODE_ENV: 'production', PORT: String(PORT) },
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      PORT: String(PORT),
+      SARVAM_API_KEY: '',
+      OPENAI_API_KEY: '',
+      GEMINI_API_KEY: '',
+    },
     stdio: 'pipe',
   });
 
@@ -94,9 +101,9 @@ async function run() {
     await page.getByText('₹275').first().waitFor();
     await page.getByRole('button', { name: /बंद करें/i }).first().click();
 
-    // 5. Record remaining ₹75 payment -> ₹0 pending
+    // 5. Record remaining ₹75 payment -> ₹0 pending (via Ramesh quick-card payment button!)
     await page.getByRole('button', { name: /घर/i }).first().click();
-    await page.getByRole('button', { name: /भुगतान लिखें/i }).click();
+    await page.getByRole('button', { name: /रमेश का भुगतान लिखें/i }).click();
     await page.getByLabel(/मिले हुए पैसे \(₹\)/i).fill('75');
     await page.getByRole('button', { name: /भुगतान सेव करें/i }).click();
     await page.getByText('₹275').first().waitFor();

@@ -2,15 +2,16 @@
 
 :root {
   color-scheme: light;
-  --bg-warm: #faf6f0;
+  --bg-warm: #f8f4ec;
   --bg-card: #ffffff;
-  --bg-tint: #f2ece1;
-  --teal-deep: #0f5c5c;
-  --teal-hover: #0b4747;
-  --teal-soft: #e6f2f1;
-  --ink-primary: #1a2424;
-  --ink-secondary: #4a5757;
-  --border-warm: #dcd3c4;
+  --bg-tint: #efe8da;
+  --teal-deep: #0b4f4f;
+  --teal-mid: #0f6262;
+  --teal-hover: #083d3d;
+  --teal-soft: #e3f1ef;
+  --ink-primary: #172121;
+  --ink-secondary: #485656;
+  --border-warm: #d8cebd;
   --amber-warn: #9a4a00;
   --amber-bg: #fef3e2;
   --danger-text: #9f1d1d;
@@ -32,9 +33,49 @@ body {
   line-height: 1.5;
 }
 
+/* Subtle warm craft-paper header texture (falls back cleanly in forced-colors) */
+.mehnat-hero-gradient {
+  background: linear-gradient(135deg, #094545 0%, #0f6161 55%, #16756f 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+@media (forced-colors: active) {
+  .mehnat-hero-gradient {
+    background: Canvas;
+    color: CanvasText;
+    border: 2px solid ButtonText;
+  }
+}
+
+/* Opt-in gentle pulse ring only when user allows motion */
+@keyframes mehnat-mic-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.38);
+    opacity: 0;
+  }
+}
+
+.mehnat-pulse-ring {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mehnat-pulse-ring {
+    animation: mehnat-mic-pulse 1.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+}
+
 /* Accessible high-contrast focus ring */
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 3px solid #0f5c5c;
+  outline: 3px solid #0b4f4f;
   outline-offset: 2px;
 }
 
@@ -50,12 +91,13 @@ textarea {
 dialog:modal {
   overscroll-behavior: contain;
   margin: auto;
-  max-height: min(90dvh, 46rem);
+  max-height: min(90dvh, 48rem);
   overflow-y: auto;
 }
 
 dialog::backdrop {
-  background-color: rgba(20, 30, 30, 0.55);
+  background-color: rgba(16, 26, 26, 0.6);
+  backdrop-filter: blur(2px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -70,14 +112,4 @@ dialog::backdrop {
   padding: 0 !important;
   border: 0 !important;
   white-space: nowrap !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
 }

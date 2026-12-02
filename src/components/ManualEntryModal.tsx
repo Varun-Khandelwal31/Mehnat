@@ -8,6 +8,7 @@ import type { UiLang } from '../i18n/strings';
 interface ManualEntryModalProps {
   open: boolean;
   mode: 'work' | 'payment';
+  preselectedContractorId?: string | null;
   lang: UiLang;
   contractors: Contractor[];
   contractorSummaries: ContractorSummary[];
@@ -37,6 +38,7 @@ interface ManualEntryModalProps {
 export function ManualEntryModal({
   open,
   mode,
+  preselectedContractorId,
   lang,
   contractors,
   contractorSummaries,
@@ -77,18 +79,27 @@ export function ManualEntryModal({
       setWorkDate(todayIST());
       setPaymentDate(todayIST());
       if (mode === 'payment') {
-        const withPending = contractorSummaries.find((s) => s.totalPendingPaise > 0);
-        if (withPending) {
-          setSelectedContractorId(withPending.contractor.id);
-          const pendingBatches = withPending.batches.filter((b) => b.pendingPaise > 0);
+        const preferred =
+          (preselectedContractorId &&
+            contractorSummaries.find((s) => s.contractor.id === preselectedContractorId)) ||
+          contractorSummaries.find((s) => s.totalPendingPaise > 0);
+        if (preferred) {
+          setSelectedContractorId(preferred.contractor.id);
+          const pendingBatches = preferred.batches.filter((b) => b.pendingPaise > 0);
           setSelectedBatchId(pendingBatches[0]?.batch.id ?? '');
+          if (preferred.totalPendingPaise > 0) {
+            setPaymentAmountStr((preferred.totalPendingPaise / 100).toString());
+          }
         }
+      } else if (preselectedContractorId) {
+        const ctr = contractors.find((c) => c.id === preselectedContractorId);
+        if (ctr) setContractorName(ctr.name);
       }
       dlg.showModal();
     } else if (!open && dlg.open) {
       dlg.close();
     }
-  }, [open, mode, contractorSummaries]);
+  }, [open, mode, preselectedContractorId, contractors, contractorSummaries]);
 
   const selectedSummary = contractorSummaries.find(
     (s) => s.contractor.id === selectedContractorId,
@@ -134,7 +145,9 @@ export function ManualEntryModal({
       return;
     }
     if (!Number.isFinite(paid) || paid < 0) {
-      setErrorMsg(lang === 'hi' ? 'मिले हुए पैसे शून्य या उससे ज़्यादा लिखें।' : 'Enter valid received amount.');
+      setErrorMsg(
+        lang === 'hi' ? 'मिले हुए पैसे शून्य या उससे ज़्यादा लिखें।' : 'Enter valid received amount.',
+      );
       return;
     }
 
@@ -189,7 +202,11 @@ export function ManualEntryModal({
 
     const amountPaise = rupeesToPaise(amt);
     let allocations: Array<{ batchId: string; amountPaise: number }> | undefined;
-    if (pendingBatches.length > 1 && selectedSummary && amountPaise < selectedSummary.totalPendingPaise) {
+    if (
+      pendingBatches.length > 1 &&
+      selectedSummary &&
+      amountPaise < selectedSummary.totalPendingPaise
+    ) {
       if (!selectedBatchId) {
         setErrorMsg(
           lang === 'hi'
@@ -222,22 +239,29 @@ export function ManualEntryModal({
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={handleClose}
-      className="w-[min(94vw,32rem)] rounded-2xl border border-[#DCD3C4] bg-white p-5 text-[#1A2424] shadow-2xl"
+      className="w-[min(94vw,33rem)] rounded-3xl border border-[#D8CEBD] bg-white p-5 text-[#172121] shadow-2xl"
     >
       <div className="mb-4 flex items-center justify-between gap-3 border-b border-[#EFE8DC] pb-3">
-        <h1 id={titleId} className="text-xl font-bold text-[#0F5C5C]">
-          {mode === 'work'
-            ? lang === 'hi'
-              ? 'हाथ से काम दर्ज करें'
-              : 'Manual Work Entry'
-            : lang === 'hi'
-              ? 'हाथ से भुगतान दर्ज करें'
-              : 'Manual Payment Entry'}
-        </h1>
+        <div>
+          <h1 id={titleId} className="text-xl font-extrabold text-[#0B4F4F]">
+            {mode === 'work'
+              ? lang === 'hi'
+                ? 'हाथ से काम दर्ज करें'
+                : 'Manual Work Entry'
+              : lang === 'hi'
+                ? 'हाथ से भुगतान दर्ज करें'
+                : 'Manual Payment Entry'}
+          </h1>
+          <p className="text-xs text-[#485656]">
+            {lang === 'hi'
+              ? 'यह एंट्री सीधे आपके फ़ोन पर सेव होगी।'
+              : 'Saved locally in your personal diary.'}
+          </p>
+        </div>
         <button
           type="button"
           onClick={handleClose}
-          className="min-h-11 rounded-xl border border-[#DCD3C4] px-3 py-2 text-sm font-semibold text-[#1A2424] hover:bg-[#F2ECE1]"
+          className="min-h-11 rounded-xl border border-[#D8CEBD] px-3.5 py-2 text-sm font-bold text-[#172121] hover:bg-[#F8F4EC]"
         >
           {lang === 'hi' ? 'बंद करें' : 'Close'}
         </button>
@@ -247,7 +271,7 @@ export function ManualEntryModal({
         <div
           id={errorId}
           role="alert"
-          className="mb-4 rounded-xl border border-[#DC2626] bg-[#FDECEC] p-3 text-sm font-medium text-[#9F1D1D]"
+          className="mb-4 rounded-2xl border border-[#DC2626] bg-[#FDECEC] p-3 text-sm font-semibold text-[#9F1D1D]"
         >
           {errorMsg}
         </div>
@@ -256,7 +280,7 @@ export function ManualEntryModal({
       {mode === 'work' ? (
         <form onSubmit={handleWorkSubmit} className="space-y-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="manual-contractor" className="text-sm font-semibold">
+            <label htmlFor="manual-contractor" className="text-sm font-bold">
               {lang === 'hi' ? 'ठेकेदार का नाम *' : 'Contractor name *'}
             </label>
             <input
@@ -267,7 +291,7 @@ export function ManualEntryModal({
               autoFocus
               value={contractorName}
               onChange={(e) => setContractorName(e.target.value)}
-              className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+              className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
               placeholder={lang === 'hi' ? 'जैसे: रमेश' : 'e.g. Ramesh'}
             />
             <datalist id="mehnat-contractors-list">
@@ -279,7 +303,7 @@ export function ManualEntryModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-date" className="text-sm font-semibold">
+              <label htmlFor="manual-date" className="text-sm font-bold">
                 {lang === 'hi' ? 'काम की तारीख *' : 'Work date *'}
               </label>
               <input
@@ -288,12 +312,12 @@ export function ManualEntryModal({
                 required
                 value={workDate}
                 onChange={(e) => setWorkDate(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-batch" className="text-sm font-semibold">
+              <label htmlFor="manual-batch" className="text-sm font-bold">
                 {lang === 'hi' ? 'बैच / काम का नाम' : 'Batch / item label'}
               </label>
               <input
@@ -301,7 +325,7 @@ export function ManualEntryModal({
                 type="text"
                 value={batchLabel}
                 onChange={(e) => setBatchLabel(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
                 placeholder={lang === 'hi' ? 'जैसे: कुर्ती सिलाई' : 'e.g. Kurti stitching'}
               />
             </div>
@@ -309,7 +333,7 @@ export function ManualEntryModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-qty" className="text-sm font-semibold">
+              <label htmlFor="manual-qty" className="text-sm font-bold">
                 {lang === 'hi' ? 'पीस की संख्या *' : 'Quantity (pieces) *'}
               </label>
               <input
@@ -319,13 +343,13 @@ export function ManualEntryModal({
                 required
                 value={quantityStr}
                 onChange={(e) => setQuantityStr(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
                 placeholder="120"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-rate" className="text-sm font-semibold">
+              <label htmlFor="manual-rate" className="text-sm font-bold">
                 {lang === 'hi' ? 'रेट (₹ में) *' : 'Rate (in ₹) *'}
               </label>
               <input
@@ -335,36 +359,36 @@ export function ManualEntryModal({
                 required
                 value={rateStr}
                 onChange={(e) => setRateStr(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
                 placeholder="2.50"
               />
             </div>
           </div>
 
-          <fieldset className="rounded-xl border border-[#DCD3C4] p-3">
-            <legend className="px-1 text-sm font-semibold">
+          <fieldset className="rounded-2xl border border-[#D8CEBD] bg-[#F8F4EC]/50 p-3">
+            <legend className="px-1.5 text-sm font-bold">
               {lang === 'hi' ? 'रेट की इकाई *' : 'Rate unit *'}
             </legend>
-            <div className="mt-1 flex gap-4">
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+            <div className="mt-1 flex flex-wrap gap-3">
+              <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-[#D8CEBD] bg-white px-3 py-2 text-base font-semibold">
                 <input
                   type="radio"
                   name="rateUnit"
                   value="piece"
                   checked={rateUnit === 'piece'}
                   onChange={() => setRateUnit('piece')}
-                  className="h-5 w-5 accent-[#0F5C5C]"
+                  className="h-5 w-5 accent-[#0B4F4F]"
                 />
                 <span>{lang === 'hi' ? 'प्रति पीस' : 'Per piece'}</span>
               </label>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-base">
+              <label className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-xl border border-[#D8CEBD] bg-white px-3 py-2 text-base font-semibold">
                 <input
                   type="radio"
                   name="rateUnit"
                   value="dozen"
                   checked={rateUnit === 'dozen'}
                   onChange={() => setRateUnit('dozen')}
-                  className="h-5 w-5 accent-[#0F5C5C]"
+                  className="h-5 w-5 accent-[#0B4F4F]"
                 />
                 <span>{lang === 'hi' ? 'प्रति दर्जन (12 पीस)' : 'Per dozen (12 pcs)'}</span>
               </label>
@@ -372,15 +396,15 @@ export function ManualEntryModal({
           </fieldset>
 
           {previewEarned !== null && (
-            <div className="rounded-xl bg-[#E6F2F1] p-3 text-sm font-semibold text-[#0F5C5C]">
-              {lang === 'hi' ? 'कुल कमाई (गणना):' : 'Calculated earnings:'}{' '}
-              <span className="text-lg">{formatINR(previewEarned)}</span>
+            <div className="flex items-center justify-between rounded-2xl border border-[#0B4F4F]/25 bg-[#E3F1EF] px-4 py-3 text-sm font-bold text-[#0B4F4F]">
+              <span>{lang === 'hi' ? 'कुल कमाई (गणना):' : 'Calculated earnings:'}</span>
+              <span className="text-xl font-extrabold">{formatINR(previewEarned)}</span>
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-paid" className="text-sm font-semibold">
+              <label htmlFor="manual-paid" className="text-sm font-bold">
                 {lang === 'hi' ? 'अभी मिले पैसे (₹)' : 'Received now (₹)'}
               </label>
               <input
@@ -389,12 +413,12 @@ export function ManualEntryModal({
                 inputMode="decimal"
                 value={paidStr}
                 onChange={(e) => setPaidStr(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-returned" className="text-sm font-semibold">
+              <label htmlFor="manual-returned" className="text-sm font-bold">
                 {lang === 'hi' ? 'वापस/रिजेक्ट पीस (जाँच हेतु)' : 'Returned pieces (flagged only)'}
               </label>
               <input
@@ -403,14 +427,14 @@ export function ManualEntryModal({
                 inputMode="numeric"
                 value={returnedStr}
                 onChange={(e) => setReturnedStr(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-promise-amt" className="text-sm font-semibold">
+              <label htmlFor="manual-promise-amt" className="text-sm font-bold">
                 {lang === 'hi' ? 'वादा राशि (₹, वैकल्पिक)' : 'Promised amount (₹, optional)'}
               </label>
               <input
@@ -419,12 +443,12 @@ export function ManualEntryModal({
                 inputMode="decimal"
                 value={promiseAmountStr}
                 onChange={(e) => setPromiseAmountStr(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
                 placeholder="100"
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="manual-promise-date" className="text-sm font-semibold">
+              <label htmlFor="manual-promise-date" className="text-sm font-bold">
                 {lang === 'hi' ? 'वादा तारीख' : 'Promise due date'}
               </label>
               <input
@@ -432,7 +456,7 @@ export function ManualEntryModal({
                 type="date"
                 value={promiseDate}
                 onChange={(e) => setPromiseDate(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
               />
             </div>
           </div>
@@ -441,13 +465,13 @@ export function ManualEntryModal({
             <button
               type="button"
               onClick={handleClose}
-              className="min-h-12 rounded-xl border border-[#DCD3C4] px-4 py-2 font-semibold hover:bg-[#F2ECE1]"
+              className="min-h-12 rounded-2xl border border-[#D8CEBD] px-4 py-2 font-bold hover:bg-[#F8F4EC]"
             >
               {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
             </button>
             <button
               type="submit"
-              className="min-h-12 rounded-xl bg-[#0F5C5C] px-5 py-2 font-bold text-white hover:bg-[#0B4747]"
+              className="min-h-12 rounded-2xl bg-[#0B4F4F] px-6 py-2 font-extrabold text-white shadow-sm hover:bg-[#083D3D]"
             >
               {lang === 'hi' ? 'काम सेव करें' : 'Save Work'}
             </button>
@@ -456,7 +480,7 @@ export function ManualEntryModal({
       ) : (
         <form onSubmit={handlePaymentSubmit} className="space-y-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="pay-contractor" className="text-sm font-semibold">
+            <label htmlFor="pay-contractor" className="text-sm font-bold">
               {lang === 'hi' ? 'ठेकेदार चुनें *' : 'Select contractor *'}
             </label>
             <select
@@ -471,8 +495,11 @@ export function ManualEntryModal({
                 );
                 const firstPending = next?.batches.find((b) => b.pendingPaise > 0);
                 setSelectedBatchId(firstPending?.batch.id ?? '');
+                if (next && next.totalPendingPaise > 0) {
+                  setPaymentAmountStr((next.totalPendingPaise / 100).toString());
+                }
               }}
-              className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+              className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
             >
               <option value="">
                 {lang === 'hi' ? '-- ठेकेदार चुनें --' : '-- Select contractor --'}
@@ -487,15 +514,17 @@ export function ManualEntryModal({
           </div>
 
           {selectedSummary && (
-            <div className="rounded-xl bg-[#E6F2F1] p-3 text-sm font-semibold text-[#0F5C5C]">
-              {lang === 'hi' ? 'कुल बाकी राशि:' : 'Total pending balance:'}{' '}
-              {formatINR(selectedSummary.totalPendingPaise)}
+            <div className="flex items-center justify-between rounded-2xl bg-[#E3F1EF] px-4 py-3 text-sm font-bold text-[#0B4F4F]">
+              <span>{lang === 'hi' ? 'कुल बाकी राशि:' : 'Total pending balance:'}</span>
+              <span className="text-lg font-extrabold">
+                {formatINR(selectedSummary.totalPendingPaise)}
+              </span>
             </div>
           )}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="pay-amount" className="text-sm font-semibold">
+              <label htmlFor="pay-amount" className="text-sm font-bold">
                 {lang === 'hi' ? 'मिले हुए पैसे (₹) *' : 'Amount received (₹) *'}
               </label>
               <input
@@ -505,13 +534,13 @@ export function ManualEntryModal({
                 required
                 value={paymentAmountStr}
                 onChange={(e) => setPaymentAmountStr(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
                 placeholder="75"
               />
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="pay-date" className="text-sm font-semibold">
+              <label htmlFor="pay-date" className="text-sm font-bold">
                 {lang === 'hi' ? 'भुगतान तारीख *' : 'Payment date *'}
               </label>
               <input
@@ -520,14 +549,14 @@ export function ManualEntryModal({
                 required
                 value={paymentDate}
                 onChange={(e) => setPaymentDate(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
               />
             </div>
           </div>
 
           {pendingBatches.length > 1 && (
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="pay-batch" className="text-sm font-semibold">
+              <label htmlFor="pay-batch" className="text-sm font-bold">
                 {lang === 'hi'
                   ? 'किस बैच के लिए भुगतान है? (एक से ज़्यादा बैच बाकी हैं)'
                   : 'Apply payment to which batch?'}
@@ -536,7 +565,7 @@ export function ManualEntryModal({
                 id="pay-batch"
                 value={selectedBatchId}
                 onChange={(e) => setSelectedBatchId(e.target.value)}
-                className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+                className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
               >
                 {pendingBatches.map((b) => (
                   <option key={b.batch.id} value={b.batch.id}>
@@ -549,7 +578,7 @@ export function ManualEntryModal({
           )}
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="pay-note" className="text-sm font-semibold">
+            <label htmlFor="pay-note" className="text-sm font-bold">
               {lang === 'hi' ? 'नोट (वैकल्पिक)' : 'Note (optional)'}
             </label>
             <input
@@ -557,7 +586,7 @@ export function ManualEntryModal({
               type="text"
               value={paymentNote}
               onChange={(e) => setPaymentNote(e.target.value)}
-              className="min-h-12 rounded-xl border border-[#767676] bg-[#FAF6F0] px-3 py-2"
+              className="min-h-12 rounded-2xl border border-[#767676] bg-[#F8F4EC] px-3.5 py-2"
             />
           </div>
 
@@ -565,13 +594,13 @@ export function ManualEntryModal({
             <button
               type="button"
               onClick={handleClose}
-              className="min-h-12 rounded-xl border border-[#DCD3C4] px-4 py-2 font-semibold hover:bg-[#F2ECE1]"
+              className="min-h-12 rounded-2xl border border-[#D8CEBD] px-4 py-2 font-bold hover:bg-[#F8F4EC]"
             >
               {lang === 'hi' ? 'रद्द करें' : 'Cancel'}
             </button>
             <button
               type="submit"
-              className="min-h-12 rounded-xl bg-[#0F5C5C] px-5 py-2 font-bold text-white hover:bg-[#0B4747]"
+              className="min-h-12 rounded-2xl bg-[#0B4F4F] px-6 py-2 font-extrabold text-white shadow-sm hover:bg-[#083D3D]"
             >
               {lang === 'hi' ? 'भुगतान सेव करें' : 'Save Payment'}
             </button>
